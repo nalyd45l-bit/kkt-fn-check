@@ -2,11 +2,25 @@
 import sharp from 'sharp';
 import opentype from 'opentype.js';
 import {gunzipSync} from 'node:zlib';
-import {randomBytes,createHash} from 'node:crypto';
+import {randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto';
 import ExcelJS from 'exceljs';
 import { Database } from 'bun:sqlite';
 const token = process.env.TELEGRAM_BOT_TOKEN;
 const site = 'https://kkt-fn-registry-check-53bea9.jocundblock16.chatgpt.site';
+const accessSecret=process.env.SITE_ACCESS_SECRET;
+const accessWindow=2*60*60*1000;
+function sitePassword(now=Date.now()){
+  if(!accessSecret)throw Error('SITE_ACCESS_SECRET is required');
+  return createHmac('sha256',accessSecret).update('site-access:'+Math.floor(now/accessWindow)).digest('hex').slice(0,16);
+}
+function validSitePassword(value){
+  if(typeof value!=='string'||!/^[a-f0-9]{16}$/.test(value)||!accessSecret)return false;
+  return timingSafeEqual(Buffer.from(value),Buffer.from(sitePassword()));
+}
+function siteAccessText(){
+  const expires=new Date((Math.floor(Date.now()/accessWindow)+1)*accessWindow);
+  return 'Пароль для сайта: <code>'+sitePassword()+'</code>\nДействует до '+new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Samara',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).format(expires)+' (Самара). После этого бот выдаст новый пароль.';
+}
 const sessions = new Map();
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function telegram(method, payload) {
@@ -158,6 +172,10 @@ function syncApi(path,body){
 }
 Bun.serve({port:8080,maxRequestBodySize:2048,async fetch(request){
   const path=new URL(request.url).pathname;
+  if(path==='/access/verify'&&request.method==='POST'){
+    try {return Response.json({valid:validSitePassword((await request.json()).password)});}
+    catch{return Response.json({valid:false});}
+  }
   if(request.method!=='POST'||!['/pair','/lookup'].includes(path))return new Response(null,{status:404});
   try{return syncApi(path,await request.json());}catch{return new Response(null,{status:400});}
 }});
@@ -542,7 +560,7 @@ async function handle(update) {
   if (['/start','/help'].includes(text)) return send(chat,help,{reply_markup:keyboard});
   if(text==='/site'||text==='Открыть сайт'){
     analyticsEvent('site');
-    return send(chat,'Проверка ФН и ККТ на сайте.',{reply_markup:{inline_keyboard:[[{text:'Перейти на сайт',url:site}]]}});
+    return send(chat,'Проверка ФН и ККТ на сайте.\n'+siteAccessText(),{parse_mode:'HTML',reply_markup:{inline_keyboard:[[{text:'Перейти на сайт',url:site}]]}});
   }
   if(state.job) return send(chat,'Идёт проверка. Для остановки нажмите «Остановить».');
   const modes={'Проверить ФН':'fn','Проверить ККТ':'kkt','Список ФН':'bulk'};
