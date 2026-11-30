@@ -1,0 +1,12 @@
+dist/
+node_modules/
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+*.sqlite*
+*.db
+*.xlsx
+*.xls
+credentials.json
