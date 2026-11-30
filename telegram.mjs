@@ -6,7 +6,7 @@ import {randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto';
 import ExcelJS from 'exceljs';
 import { Database } from 'bun:sqlite';
 const token = process.env.TELEGRAM_BOT_TOKEN;
-const site = 'https://kkt-fn-registry-check-53bea9.jocundblock16.chatgpt.site';
+const site = 'https://nalyd45l-bit.github.io/kkt-fn-check/';
 const accessSecret=process.env.SITE_ACCESS_SECRET;
 const accessWindow=2*60*60*1000;
 function sitePassword(now=Date.now()){
@@ -172,9 +172,25 @@ function syncApi(path,body){
 }
 Bun.serve({port:8080,maxRequestBodySize:2048,async fetch(request){
   const path=new URL(request.url).pathname;
+  const origin=request.headers.get('origin');
+  const cors=origin==='https://nalyd45l-bit.github.io'?{'access-control-allow-origin':origin,'access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'Content-Type, Authorization','vary':'Origin','cache-control':'no-store'}:{};
+  const reply=(response)=>{const headers=new Headers(response.headers);for(const [key,value] of Object.entries(cors))headers.set(key,value);return new Response(response.body,{status:response.status,headers});};
+  if(request.method==='OPTIONS'&&origin==='https://nalyd45l-bit.github.io'&&['/access/verify','/api/check/fn','/api/check/kkt','/api/check/kkt/stream','/api/ofd/pair','/api/ofd/lookup'].includes(path))return new Response(null,{status:204,headers:cors});
   if(path==='/access/verify'&&request.method==='POST'){
-    try {return Response.json({valid:validSitePassword((await request.json()).password)});}
-    catch{return Response.json({valid:false});}
+    try {return reply(Response.json({valid:validSitePassword((await request.json()).password)}));}
+    catch{return reply(Response.json({valid:false}));}
+  }
+  if(path.startsWith('/api/')){
+    const password=request.headers.get('authorization')?.replace(/^Bearer /,'');
+    if(!validSitePassword(password))return reply(Response.json({error:'Пароль истёк. Получите новый в боте.'},{status:401}));
+    if(['/api/check/fn','/api/check/kkt','/api/check/kkt/stream'].includes(path)){
+      try{return reply(await check(request,path));}catch{return reply(Response.json({error:'Источник временно недоступен.'},{status:502}));}
+    }
+    if(['/api/ofd/pair','/api/ofd/lookup'].includes(path)&&request.method==='POST'){
+      try{return reply(syncApi(path.endsWith('/pair')?'/pair':'/lookup',await request.json()));}
+      catch{return reply(Response.json({},{status:400}));}
+    }
+    return reply(Response.json({},{status:404}));
   }
   if(request.method!=='POST'||!['/pair','/lookup'].includes(path))return new Response(null,{status:404});
   try{return syncApi(path,await request.json());}catch{return new Response(null,{status:400});}
