@@ -1,0 +1,10 @@
+import {gzipSync} from 'node:zlib';
+import {readFile,writeFile,mkdir} from 'node:fs/promises';
+const cards=await readFile('public/cards.js','utf8');
+const worker=await readFile('worker.mjs','utf8');
+const font=gzipSync(await readFile('assets/telegram-font.ttf')).toString('base64');
+const bot=(await readFile('telegram.mjs','utf8')).replace('/* EMBED_CARD_FONT */ null',()=>JSON.stringify(font));
+const model=cards.slice(cards.indexOf('  const day'),cards.indexOf('  async function copyText'));
+if(!model.includes('function lines(')) throw Error('Missing registry card formatter');
+await mkdir('dist/telegram',{recursive:true});
+await writeFile('dist/telegram/index.mjs',worker.slice(0,worker.indexOf('export default'))+'\nconst {makeCard,cardText}=(()=>{\n'+model+'\nreturn {makeCard:cardModel,cardText:lines};})();\n'+bot);
