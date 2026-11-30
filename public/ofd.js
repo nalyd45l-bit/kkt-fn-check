@@ -1,4 +1,5 @@
 (()=>{
+const vendorUrl=new URL('vendor/exceljs.min.js',document.currentScript.src).href;
 function parseOfd(book, allowPlain) {
   const pairs=[], unmatched=[], normalize=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[^а-яa-z0-9]/g,'');
   let skipped=0, sheets=0;
@@ -84,7 +85,7 @@ window.telegramOfd=async(serial,signal,kind)=>{
 };
 function reader(){
   if(!loader)loader=new Promise((resolve,reject)=>{
-    const script=document.createElement('script');script.src='/vendor/exceljs.min.js';
+    const script=document.createElement('script');script.src=vendorUrl;
     script.onload=resolve;script.onerror=()=>{loader=null;reject(Error('Не удалось загрузить модуль Excel.'));};document.head.append(script);
   });return loader;
 }
