@@ -5,6 +5,14 @@ const kktRoute = '/api/check/kkt/stream';
 const classicRoute = '/api/check/kkt';
 const aggregate = '/api/check';
 const json = (data, status = 200) => Response.json(data, {status, headers:{'cache-control':'no-store'}});
+const authBackend='https://registry-telegram-production.up.railway.app/access/verify';
+const accessCookie='__Host-site-access';
+const accessPage=`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Вход · Проверка ККТ и ФН</title><style>body{min-height:100vh;margin:0;display:grid;place-items:center;background:radial-gradient(circle at 20% 15%,#d4f2f7,transparent 45%),radial-gradient(circle at 85% 80%,#e5defb,transparent 45%),#f6f8fc;color:#172b4d;font:18px system-ui}main{width:min(86vw,420px);padding:40px;border:1px solid #fff;border-radius:30px;background:#ffffffb8;box-shadow:0 20px 70px #293c6a25;backdrop-filter:blur(20px)}h1{font-size:32px}input,button{box-sizing:border-box;width:100%;padding:16px;border-radius:14px;font:inherit}input{border:1px solid #aab9ca}button{border:0;margin-top:15px;background:#31579e;color:#fff;font-weight:700}p{color:#53677f;font-size:15px}</style></head><body><main><h1>Вход на сайт</h1><p>Получите действующий пароль в Telegram боте командой /site. Пароль меняется каждые два часа.</p><form method="post" action="/access/login"><label for="password">Пароль</label><input id="password" name="password" autocomplete="one-time-code" required maxlength="16" pattern="[a-f0-9]{16}"><button>Войти</button></form></main></body></html>`;
+async function verifyAccess(password){
+  if(!/^[a-f0-9]{16}$/.test(password||''))return false;
+  const response=await fetch(authBackend,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password}),redirect:'manual',signal:AbortSignal.timeout(5000)});
+  return response.ok&&(await response.json()).valid===true;
+}
 function fail(message, status) {
   return json({error:message, message, status:status === 400 ? 'invalid' : 'error'}, status);
 }
@@ -138,6 +146,27 @@ export default {
   async fetch(request) {
     const url = new URL(request.url);
     const route = url.pathname;
+    if(route==='/access/login'){
+      if(request.method!=='POST')return new Response(null,{status:405});
+      if(Number(request.headers.get('content-length'))>256)return new Response(null,{status:413});
+      try{
+        const body=await request.text();
+        if(body.length>256) return new Response(null,{status:413});
+        const password=new URLSearchParams(body).get('password');
+        if(await verifyAccess(password)){
+          const remaining=7200-Math.floor(Date.now()/1000)%7200;
+          return new Response(null,{status:303,headers:{location:'/', 'cache-control':'no-store','set-cookie':accessCookie+'='+password+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+remaining}});
+        }
+      }catch{}
+      return new Response(accessPage.replace('Вход на сайт</h1>','Неверный или истёкший пароль</h1>'),{status:401,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store'}});
+    }
+    const password=(request.headers.get('cookie')||'').match(/(?:^|;\s*)__Host-site-access=([a-f0-9]{16})(?:;|$)/)?.[1];
+    let authorized=false;
+    try{authorized=await verifyAccess(password);}catch{}
+    if(!authorized){
+      if(request.method==='GET'&&['/','/classic','/classic/'].includes(route))return new Response(accessPage,{status:200,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store'}});
+      return json({error:'Требуется пароль сайта.'},401);
+    }
     if (route==='/api/ofd/pair'||route==='/api/ofd/lookup'){
       if(request.method!=='POST'||!request.headers.get('content-type')?.startsWith('application/json')||
          (request.headers.get('origin') && request.headers.get('origin')!==url.origin))return json({},403);
