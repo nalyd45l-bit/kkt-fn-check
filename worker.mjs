@@ -154,6 +154,7 @@ export default {
   async fetch(request) {
     const url = new URL(request.url);
     const route = url.pathname;
+    if(route==='/'&&request.method==='GET')return Response.redirect('https://nalyd45l-bit.github.io/kkt-fn-check/',302);
     const origin=request.headers.get('origin');
     const github=origin===githubOrigin;
     if(request.method==='OPTIONS'&&github&&(['/access/verify','/api/check/fn','/api/check/kkt','/api/check/kkt/stream','/api/ofd/pair','/api/ofd/lookup'].includes(route)))return new Response(null,{status:204,headers:corsHeaders});
