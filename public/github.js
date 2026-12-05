@@ -1,6 +1,6 @@
 // GitHub Pages hosts the interface; the Railway service performs protected checks.
 (()=>{
-  const backend='https://registry-telegram-production.up.railway.app';
+  const backend='https://kkt-fn-registry-check-53bea9.jocundblock16.chatgpt.site';
   const nativeFetch=window.fetch.bind(window);
   const passwordKey='site-password';
   const pairKey='ofd-session';
