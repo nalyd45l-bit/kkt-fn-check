@@ -5,6 +5,7 @@ import {gunzipSync} from 'node:zlib';
 import {randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto';
 import ExcelJS from 'exceljs';
 import { Database } from 'bun:sqlite';
+import { monitorOfdResponse } from './ofd-monitor.mjs';
 const token = process.env.TELEGRAM_BOT_TOKEN;
 const site = 'https://nalyd45l-bit.github.io/kkt-fn-check/';
 const accessSecret=process.env.SITE_ACCESS_SECRET;
@@ -104,6 +105,7 @@ const db = new Database('/data/ofd.sqlite',{create:true});
 db.exec(`PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS uploads(id INTEGER PRIMARY KEY, chat TEXT NOT NULL, filename TEXT NOT NULL, body BLOB NOT NULL, filekey TEXT NOT NULL, UNIQUE(chat,filekey));
 CREATE TABLE IF NOT EXISTS ofd_pairs(chat TEXT NOT NULL, serial TEXT NOT NULL, inn TEXT NOT NULL, PRIMARY KEY(chat,serial,inn));`);
+db.exec('CREATE INDEX IF NOT EXISTS ix_ofd_pairs_chat_inn ON ofd_pairs(chat,inn,serial)');
 db.exec('CREATE TABLE IF NOT EXISTS web_links(hash TEXT PRIMARY KEY,chat TEXT NOT NULL,kind TEXT NOT NULL,expires INTEGER NOT NULL)');
 db.exec(`CREATE TABLE IF NOT EXISTS analytics_users(chat TEXT PRIMARY KEY, first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS analytics_daily(day TEXT NOT NULL, event TEXT NOT NULL, total INTEGER NOT NULL, PRIMARY KEY(day,event));`);
@@ -172,6 +174,7 @@ function syncApi(path,body){
 }
 Bun.serve({port:8080,maxRequestBodySize:2048,async fetch(request){
   const path=new URL(request.url).pathname;
+  if(path==='/monitor/ofd/search')return monitorOfdResponse(request,db,adminId,process.env.OFD_MONITOR_SHARED_SECRET);
   const origin=request.headers.get('origin');
   const cors=origin==='https://nalyd45l-bit.github.io'?{'access-control-allow-origin':origin,'access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'Content-Type, Authorization','vary':'Origin','cache-control':'no-store'}:{};
   const reply=(response)=>{const headers=new Headers(response.headers);for(const [key,value] of Object.entries(cors))headers.set(key,value);return new Response(response.body,{status:response.status,headers});};
